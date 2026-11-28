@@ -133,6 +133,21 @@ func (b *Bridge) handleSet(topic string, payload []byte) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 
+	if hub.IsFeeder(d) {
+		patch, ok, err := hub.ParseFeederPatch(payload)
+		if err != nil {
+			b.log.Warn("mqtt feeder", "name", name, "err", err)
+		} else if ok {
+			if _, err := b.hub.ApplyFeeder(ctx, d.IEEE, patch); err != nil {
+				if hub.IsUnavailable(err) {
+					b.log.Info("mqtt feeder unavailable", "name", name)
+				} else {
+					b.log.Warn("mqtt feeder", "name", name, "err", err)
+				}
+			}
+		}
+	}
+
 	if hub.IsSonoffMini(d) {
 		if patch, ok := relayPatch(payload); ok {
 			if _, err := b.hub.ApplyRelay(ctx, d.IEEE, patch); err != nil {
@@ -308,6 +323,101 @@ func (b *Bridge) publishDiscovery(d hub.Device) {
 			"supported_color_modes": []string{"brightness"},
 		})
 	}
+	if d.Kind == hub.KindFeeder {
+		b.publishRaw(discoveryTopic("switch", d.IEEE, "switch"), []byte{}, true)
+		publish("button", "feed", map[string]any{
+			"name":          "Feed",
+			"command_topic": commandTopic,
+			"payload_press": `{"feed":"START"}`,
+		})
+		publish("sensor", "feeding_source", map[string]any{
+			"name":           "Feeding source",
+			"state_topic":    stateTopic,
+			"value_template": "{{ value_json.feeding_source }}",
+		})
+		publish("sensor", "feeding_size", map[string]any{
+			"name":                "Feeding size",
+			"state_topic":         stateTopic,
+			"value_template":      "{{ value_json.feeding_size }}",
+			"unit_of_measurement": "portion",
+		})
+		publish("sensor", "portions_per_day", map[string]any{
+			"name":           "Portions per day",
+			"state_topic":    stateTopic,
+			"value_template": "{{ value_json.portions_per_day }}",
+			"state_class":    "measurement",
+		})
+		publish("sensor", "weight_per_day", map[string]any{
+			"name":                "Weight per day",
+			"state_topic":         stateTopic,
+			"value_template":      "{{ value_json.weight_per_day }}",
+			"unit_of_measurement": "g",
+			"state_class":         "measurement",
+		})
+		publish("binary_sensor", "error", map[string]any{
+			"name":           "Error",
+			"state_topic":    stateTopic,
+			"value_template": "{{ 'ON' if value_json.error else 'OFF' }}",
+			"payload_on":     "ON",
+			"payload_off":    "OFF",
+			"device_class":   "problem",
+		})
+		publish("sensor", "schedule", map[string]any{
+			"name":           "Schedule",
+			"state_topic":    stateTopic,
+			"value_template": "{{ value_json.schedule | tojson if value_json.schedule is defined else '[]' }}",
+		})
+		publish("select", "mode", map[string]any{
+			"name":             "Mode",
+			"state_topic":      stateTopic,
+			"command_topic":    commandTopic,
+			"value_template":   "{{ value_json.mode }}",
+			"command_template": `{"mode": "{{ value }}"}`,
+			"options":          []string{"schedule", "manual"},
+		})
+		publish("number", "serving_size", map[string]any{
+			"name":                "Serving size",
+			"state_topic":         stateTopic,
+			"command_topic":       commandTopic,
+			"value_template":      "{{ value_json.serving_size }}",
+			"command_template":    `{"serving_size": {{ value }}}`,
+			"min":                 1,
+			"max":                 10,
+			"unit_of_measurement": "portion",
+			"mode":                "box",
+		})
+		publish("number", "portion_weight", map[string]any{
+			"name":                "Portion weight",
+			"state_topic":         stateTopic,
+			"command_topic":       commandTopic,
+			"value_template":      "{{ value_json.portion_weight }}",
+			"command_template":    `{"portion_weight": {{ value }}}`,
+			"min":                 1,
+			"max":                 20,
+			"unit_of_measurement": "g",
+			"mode":                "box",
+		})
+		publish("lock", "child_lock", map[string]any{
+			"name":             "Child lock",
+			"state_topic":      stateTopic,
+			"command_topic":    commandTopic,
+			"value_template":   "{{ value_json.child_lock }}",
+			"command_template": `{"child_lock": "{{ value }}"}`,
+			"payload_lock":     "LOCK",
+			"payload_unlock":   "UNLOCK",
+			"state_locked":     "LOCK",
+			"state_unlocked":   "UNLOCK",
+		})
+		publish("switch", "led_indicator", map[string]any{
+			"name":             "Disable LED at night",
+			"state_topic":      stateTopic,
+			"command_topic":    commandTopic,
+			"value_template":   "{{ value_json.led_indicator }}",
+			"command_template": `{"led_indicator": "{{ value }}"}`,
+			"payload_on":       "ON",
+			"payload_off":      "OFF",
+		})
+	}
 	if d.Kind == hub.KindRelay || d.Kind == hub.KindPlug {
 		publish("switch", "switch", map[string]any{
 			"name":           nil,
@@ -389,6 +499,9 @@ func (b *Bridge) publishDevice(d hub.Device) {
 	if d.Battery != nil {
 		body["battery"] = *d.Battery
 	}
+	for k, v := range feederState(d.Feeder) {
+		body[k] = v
+	}
 	if d.Relay != nil {
 		if d.Relay.PowerOnBehavior != "" {
 			body["power_on_behavior"] = d.Relay.PowerOnBehavior
@@ -436,6 +549,47 @@ func (b *Bridge) publishDevice(d hub.Device) {
 			b.publishRaw(topic, raw, true)
 		}(b.cfg.Base+"/"+name, body)
 	}
+}
+
+func feederState(f *hub.Feeder) map[string]any {
+	body := map[string]any{}
+	if f == nil {
+		return body
+	}
+	if f.FeedingSource != "" {
+		body["feeding_source"] = f.FeedingSource
+	}
+	if f.FeedingSize != nil {
+		body["feeding_size"] = *f.FeedingSize
+	}
+	if f.PortionsPerDay != nil {
+		body["portions_per_day"] = *f.PortionsPerDay
+	}
+	if f.WeightPerDay != nil {
+		body["weight_per_day"] = *f.WeightPerDay
+	}
+	if f.Error != nil {
+		body["error"] = *f.Error
+	}
+	if f.Schedule != nil {
+		body["schedule"] = *f.Schedule
+	}
+	if f.LedIndicator != "" {
+		body["led_indicator"] = f.LedIndicator
+	}
+	if f.ChildLock != "" {
+		body["child_lock"] = f.ChildLock
+	}
+	if f.Mode != "" {
+		body["mode"] = f.Mode
+	}
+	if f.ServingSize != nil {
+		body["serving_size"] = *f.ServingSize
+	}
+	if f.PortionWeight != nil {
+		body["portion_weight"] = *f.PortionWeight
+	}
+	return body
 }
 
 func (b *Bridge) unpublish(name string) {

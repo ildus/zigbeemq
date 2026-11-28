@@ -426,9 +426,22 @@ func (h *Hub) sendEwelink(ctx context.Context, nwk uint16, ep uint8, payload []b
 	return err
 }
 
+func wantCmd(want []uint8, id uint8) bool {
+	for _, c := range want {
+		if c == id {
+			return true
+		}
+	}
+	return false
+}
+
 // relayExchange sends one ZCL frame and waits on the AF listener.
 // goznp's own wait stops at 5s and ignores the extended incoming command.
 func (h *Hub) relayExchange(ctx context.Context, nwk uint16, ep uint8, cluster zcl.ClusterID, frame *zcl.Frame, want uint8) (*zcl.Frame, error) {
+	return h.relayExchangeWant(ctx, nwk, ep, cluster, frame, []uint8{want})
+}
+
+func (h *Hub) relayExchangeWant(ctx context.Context, nwk uint16, ep uint8, cluster zcl.ClusterID, frame *zcl.Frame, want []uint8) (*zcl.Frame, error) {
 	z, ok := adapterZNP(h.adapter)
 	if !ok {
 		return nil, fmt.Errorf("no znp client")
@@ -491,7 +504,7 @@ func (h *Hub) relayExchange(ctx context.Context, nwk uint16, ep uint8, cluster z
 				skipped = append(skipped, fmt.Sprintf("len:%d", len(msg.Data)))
 				continue
 			}
-			if parsed.CommandID != want {
+			if !wantCmd(want, parsed.CommandID) {
 				skipped = append(skipped, fmt.Sprintf("cmd:0x%02X", parsed.CommandID))
 				continue
 			}

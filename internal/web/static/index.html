@@ -243,6 +243,8 @@
       border-radius: 12px;
       padding: 1.1rem 1.2rem 1.2rem;
       width: min(420px, 100%);
+      max-height: calc(100vh - 2rem);
+      overflow: auto;
       display: flex;
       flex-direction: column;
       gap: 0.7rem;
@@ -250,7 +252,22 @@
     .dialog h3 { margin: 0; font-size: 1.05rem; }
     .dialog label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; color: var(--muted); }
     .dialog .actions { justify-content: space-between; margin-top: 0.3rem; }
-    .dialog.wide { width: min(520px, 100%); }
+    .dialog.wide { width: min(640px, 100%); }
+    .schedule { display: flex; flex-direction: column; align-items: stretch; gap: 0.45rem; }
+    .schedule-head { display: flex; align-items: center; justify-content: flex-start; gap: 0.4rem; }
+    .schedule-head span { font-size: 0.8rem; color: var(--muted); }
+    button.sq {
+      width: 1.45rem; height: 1.3rem; padding: 0; border-radius: 5px; flex: none;
+      display: inline-grid; place-items: center;
+      background: var(--accent); color: #1a140c; border-color: var(--accent);
+    }
+    button.sq svg { width: 12px; height: 12px; }
+    .slot { display: flex; align-items: center; gap: 0.4rem; width: 100%; }
+    .slot-time, .slot-size { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--muted); font-size: 0.8rem; }
+    .slot-size { margin-left: 1.4rem; }
+    #feeder-slots { display: flex; flex-direction: column; gap: 0.4rem; }
+    #feeder-slots:empty { display: none; }
+    #feeder-slots input[type=number] { width: 5.1rem; }
     .relay { display: flex; flex-direction: column; gap: 0.55rem; border-top: 1px solid var(--line); padding-top: 0.7rem; }
     .relay[hidden] { display: none; }
     .relay h4 { margin: 0; font-size: 0.78rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
@@ -330,6 +347,30 @@
           </span>
         </label>
       </div>
+      <div class="relay" id="edit-feeder" hidden>
+        <h4 data-i18n="feederTitle">Pet feeder</h4>
+        <label><span data-i18n="feederMode">Mode</span>
+          <select id="feeder-mode"></select>
+        </label>
+        <label><span data-i18n="servingSize">Serving size</span>
+          <input type="number" id="feeder-serving" min="1" max="10" step="1">
+        </label>
+        <label><span data-i18n="portionWeight">Portion weight, g</span>
+          <input type="number" id="feeder-weight" min="1" max="20" step="1">
+        </label>
+        <label class="check"><input type="checkbox" id="feeder-lock"> <span data-i18n="childLock">Child lock</span></label>
+        <label class="check"><input type="checkbox" id="feeder-led"> <span data-i18n="ledIndicator">Disable LED at night</span></label>
+        <div class="schedule">
+          <div class="schedule-head">
+            <span data-i18n="schedule">Schedule</span>
+            <button type="button" class="sq" id="feeder-add" data-i18n-aria="addSlot" aria-label="Add time">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+          </div>
+          <div id="feeder-slots"></div>
+        </div>
+        <div class="meta" id="feeder-status"></div>
+      </div>
       <div class="row actions">
         <span class="row">
           <button type="button" class="danger" id="edit-delete" data-i18n="remove">Remove</button>
@@ -347,7 +388,7 @@
     const LANGS = ["en", "ru", "de"];
     const STORAGE_KEY = "zigbeemq.lang";
     const LOCALES = {en: "en-US", ru: "ru-RU", de: "de-DE"};
-    const kinds = ["light", "relay", "plug", "switch", "sensor", "motion", "unknown"];
+    const kinds = ["light", "relay", "plug", "feeder", "switch", "sensor", "motion", "unknown"];
     const I18N = {
       en: {
         connecting: "Connecting…",
@@ -424,6 +465,40 @@
         "trig.pulse": "pulse",
         "trig.following(off)": "following(off)",
         "trig.following(on)": "following(on)",
+        "kind.feeder": "feeder",
+        feedBtn: "Feed",
+        feederTitle: "Pet feeder",
+        feederMode: "Mode",
+        "feed.mode.schedule": "schedule",
+        "feed.mode.manual": "manual",
+        servingSize: "Serving size",
+        portionWeight: "Portion weight, g",
+        childLock: "Child lock",
+        ledIndicator: "Disable LED at night",
+        schedule: "Schedule",
+        addSlot: "Add time",
+        slotHour: "h",
+        slotMin: "min",
+        slotSize: "portions",
+        removeSlot: "Remove",
+        portionsPerDay: "portions/day",
+        weightPerDay: "g/day",
+        feederError: "feeder error",
+        "feed.src.schedule": "schedule",
+        "feed.src.manual": "button",
+        "feed.src.remote": "remote",
+        "day.everyday": "every day",
+        "day.workdays": "workdays",
+        "day.weekend": "weekend",
+        "day.mon": "Mon",
+        "day.tue": "Tue",
+        "day.wed": "Wed",
+        "day.thu": "Thu",
+        "day.fri": "Fri",
+        "day.sat": "Sat",
+        "day.sun": "Sun",
+        "day.mon-wed-fri-sun": "Mon Wed Fri Sun",
+        "day.tue-thu-sat": "Tue Thu Sat",
       },
       ru: {
         connecting: "подключение…",
@@ -500,6 +575,40 @@
         "trig.pulse": "pulse",
         "trig.following(off)": "following(off)",
         "trig.following(on)": "following(on)",
+        "kind.feeder": "кормушка",
+        feedBtn: "Покормить",
+        feederTitle: "Кормушка",
+        feederMode: "Режим",
+        "feed.mode.schedule": "по расписанию",
+        "feed.mode.manual": "вручную",
+        servingSize: "Порций за раз",
+        portionWeight: "Вес порции, г",
+        childLock: "Блокировка кнопок",
+        ledIndicator: "Гасить индикатор ночью",
+        schedule: "Расписание",
+        addSlot: "Добавить",
+        slotHour: "ч",
+        slotMin: "мин",
+        slotSize: "порц.",
+        removeSlot: "Убрать",
+        portionsPerDay: "порций/день",
+        weightPerDay: "г/день",
+        feederError: "ошибка кормушки",
+        "feed.src.schedule": "расписание",
+        "feed.src.manual": "кнопка",
+        "feed.src.remote": "удалённо",
+        "day.everyday": "каждый день",
+        "day.workdays": "будни",
+        "day.weekend": "выходные",
+        "day.mon": "пн",
+        "day.tue": "вт",
+        "day.wed": "ср",
+        "day.thu": "чт",
+        "day.fri": "пт",
+        "day.sat": "сб",
+        "day.sun": "вс",
+        "day.mon-wed-fri-sun": "пн ср пт вс",
+        "day.tue-thu-sat": "вт чт сб",
       },
       de: {
         connecting: "Verbindung…",
@@ -576,6 +685,40 @@
         "trig.pulse": "pulse",
         "trig.following(off)": "following(off)",
         "trig.following(on)": "following(on)",
+        "kind.feeder": "Futterautomat",
+        feedBtn: "Füttern",
+        feederTitle: "Futterautomat",
+        feederMode: "Modus",
+        "feed.mode.schedule": "Zeitplan",
+        "feed.mode.manual": "manuell",
+        servingSize: "Portionen pro Gabe",
+        portionWeight: "Portionsgewicht, g",
+        childLock: "Tastensperre",
+        ledIndicator: "LED nachts aus",
+        schedule: "Zeitplan",
+        addSlot: "Zeit hinzufügen",
+        slotHour: "Std",
+        slotMin: "min",
+        slotSize: "Port.",
+        removeSlot: "Entfernen",
+        portionsPerDay: "Portionen/Tag",
+        weightPerDay: "g/Tag",
+        feederError: "Fehler am Automaten",
+        "feed.src.schedule": "Zeitplan",
+        "feed.src.manual": "Taste",
+        "feed.src.remote": "fern",
+        "day.everyday": "jeden Tag",
+        "day.workdays": "Werktage",
+        "day.weekend": "Wochenende",
+        "day.mon": "Mo",
+        "day.tue": "Di",
+        "day.wed": "Mi",
+        "day.thu": "Do",
+        "day.fri": "Fr",
+        "day.sat": "Sa",
+        "day.sun": "So",
+        "day.mon-wed-fri-sun": "Mo Mi Fr So",
+        "day.tue-thu-sat": "Di Do Sa",
       },
     };
 
@@ -639,6 +782,10 @@
         return `${t("clickPrefix")} <span class="click-action">${escapeHtml(actionLabel(d.last_click))}</span>${clock ? " · " + clock : ""}`;
       }
       if (d.kind === "switch") return t("waitingClick");
+      if (d.kind === "feeder" || d.model === "aqara.feeder.acn001") {
+        const line = feederStatus(d);
+        if (line) return line;
+      }
       if (!d.reachable) return t("unavailable");
       if (d.occupancy === true) {
         const clock = formatTime(d);
@@ -706,8 +853,18 @@
       langSel.value = lang;
       langSel.setAttribute("aria-label", t("lang"));
       document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+      document.querySelectorAll("[data-i18n-aria]").forEach(el => {
+        const label = t(el.dataset.i18nAria);
+        el.setAttribute("aria-label", label);
+        el.title = label;
+      });
       fillKindSelect();
       fillRelaySelects();
+      if (!editFeeder.hidden) {
+        feederSlots = readFeederSlots();
+        fillFeederMode();
+        renderFeederSlots();
+      }
       syncFilterMenu();
       syncArchiveBtn();
       if (overlay.classList.contains("show") && overlay.dataset.ieee) {
@@ -748,7 +905,8 @@
       );
       list.innerHTML = sorted.map(d => {
         const on = d.on === true;
-        const showPower = d.has_on_off || d.kind === "light" || d.kind === "plug" || d.kind === "relay";
+        const feeder = d.kind === "feeder" || d.model === "aqara.feeder.acn001";
+        const showPower = !feeder && (d.has_on_off || d.kind === "light" || d.kind === "plug" || d.kind === "relay");
         const showLevel = d.has_level || d.kind === "light";
         const mini = isMini(d);
         const chips = (d.clusters || []).map(c => `<span class="chip">${escapeHtml(c)}</span>`).join("");
@@ -782,6 +940,8 @@
             <span class="meta">${statusText(d)}</span>
           </div>
           ${sensorMeasurements(d)}
+          ${feederSchedule(d)}
+          ${feeder ? `<div class="row"><button class="primary" data-act="feed" data-ieee="${d.ieee}">${t("feedBtn")}</button></div>` : ""}
           ${mini && d.relay && d.relay.power_on_behavior ? `<div class="meta">${escapeHtml(t("powerOnBehavior"))}: ${escapeHtml(t("pob." + d.relay.power_on_behavior))}</div>` : ""}
           ${showPower ? `<div class="row">
             <button data-act="on" data-ieee="${d.ieee}">${t("onBtn")}</button>
@@ -893,6 +1053,177 @@
       };
     }
 
+    const FEED_DAYS = ["everyday", "workdays", "weekend", "mon", "tue", "wed", "thu", "fri", "sat", "sun", "mon-wed-fri-sun", "tue-thu-sat"];
+    const FEED_MODES = ["schedule", "manual"];
+    const editFeeder = document.getElementById("edit-feeder");
+    const feederMode = document.getElementById("feeder-mode");
+    const feederServing = document.getElementById("feeder-serving");
+    const feederWeight = document.getElementById("feeder-weight");
+    const feederLock = document.getElementById("feeder-lock");
+    const feederLed = document.getElementById("feeder-led");
+    const feederSlotsBox = document.getElementById("feeder-slots");
+    const feederStatusEl = document.getElementById("feeder-status");
+    let feederSlots = [];
+    let feederKnown = {};
+    let feederTouch = {};
+    [feederMode, feederServing, feederWeight, feederLock, feederLed].forEach(el => {
+      el.addEventListener("change", () => {
+        if (el === feederMode) feederTouch.mode = true;
+        if (el === feederServing) feederTouch.serving = true;
+        if (el === feederWeight) feederTouch.weight = true;
+        if (el === feederLock) feederTouch.lock = true;
+        if (el === feederLed) feederTouch.led = true;
+      });
+    });
+    feederSlotsBox.addEventListener("change", () => {
+      feederSlots = readFeederSlots();
+      feederTouch.schedule = true;
+    });
+    feederSlotsBox.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-feeder-del]");
+      if (!btn) return;
+      feederSlots = readFeederSlots();
+      feederSlots.splice(Number(btn.dataset.feederDel), 1);
+      feederTouch.schedule = true;
+      renderFeederSlots();
+    });
+    document.getElementById("feeder-add").onclick = () => {
+      feederSlots = editFeeder.hidden ? feederSlots : readFeederSlots();
+      feederSlots.push({days: "everyday", hour: 8, minute: 0, size: 1});
+      feederTouch.schedule = true;
+      renderFeederSlots();
+    };
+
+    function dayLabel(days) {
+      const key = "day." + days;
+      if ((I18N[lang] && I18N[lang][key]) || I18N.en[key]) return t(key);
+      return String(days);
+    }
+
+    function feederStatus(d) {
+      const f = d.feeder;
+      if (!f) return "";
+      const bits = [];
+      if (f.error) bits.push(t("feederError"));
+      if (f.feeding_source) {
+        let s = t("feed.src." + f.feeding_source);
+        if (f.feeding_size != null) s += " · " + f.feeding_size;
+        bits.push(s);
+      }
+      if (f.portions_per_day != null) bits.push(f.portions_per_day + " " + t("portionsPerDay"));
+      if (f.weight_per_day != null) bits.push(f.weight_per_day + " " + t("weightPerDay"));
+      if (f.mode) bits.push(t("feed.mode." + f.mode));
+      if (!bits.length) return "";
+      const clock = formatTime(d);
+      return bits.join(" · ") + (clock ? " · " + clock : "");
+    }
+
+    function feederSchedule(d) {
+      const rows = d.feeder && d.feeder.schedule;
+      if (!rows || !rows.length) return "";
+      return rows.map(s => {
+        const hh = String(s.hour).padStart(2, "0");
+        const mm = String(s.minute).padStart(2, "0");
+        return `<div class="meta">${escapeHtml(dayLabel(s.days))} ${hh}:${mm} · ${s.size}</div>`;
+      }).join("");
+    }
+
+    function isFeederDevice(d) {
+      return !!d && (d.kind === "feeder" || d.model === "aqara.feeder.acn001");
+    }
+
+    function fillFeederMode() {
+      const cur = feederMode.value;
+      feederMode.innerHTML = `<option value=""></option>` + FEED_MODES.map(v => `<option value="${v}">${t("feed.mode." + v)}</option>`).join("");
+      feederMode.value = FEED_MODES.includes(cur) ? cur : "";
+    }
+
+    function readFeederSlots() {
+      return [...feederSlotsBox.querySelectorAll(".slot")].map(row => ({
+        days: row.querySelector("[data-feeder-day]").value,
+        hour: Number(row.querySelector("[data-feeder-hour]").value),
+        minute: Number(row.querySelector("[data-feeder-min]").value),
+        size: Number(row.querySelector("[data-feeder-size]").value),
+      }));
+    }
+
+    function renderFeederSlots() {
+      feederSlotsBox.innerHTML = feederSlots.map((s, i) => {
+        const days = FEED_DAYS.includes(s.days) ? FEED_DAYS : FEED_DAYS.concat([s.days]);
+        return `<div class="slot">
+          <select data-feeder-day="${i}">${days.map(d => `<option value="${escapeHtml(d)}"${d === s.days ? " selected" : ""}>${escapeHtml(dayLabel(d))}</option>`).join("")}</select>
+          <span class="slot-time">
+            <input type="number" min="0" max="23" step="1" data-feeder-hour="${i}" value="${Number(s.hour)}" aria-label="${escapeHtml(t("slotHour"))}">
+            <span>:</span>
+            <input type="number" min="0" max="59" step="1" data-feeder-min="${i}" value="${Number(s.minute)}" aria-label="${escapeHtml(t("slotMin"))}">
+          </span>
+          <span class="slot-size">
+            <input type="number" min="1" max="10" step="1" data-feeder-size="${i}" value="${Number(s.size)}" aria-label="${escapeHtml(t("slotSize"))}">
+            <span>${t("slotSize")}</span>
+            <button type="button" class="sq" data-feeder-del="${i}" aria-label="${escapeHtml(t("removeSlot"))}" title="${escapeHtml(t("removeSlot"))}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg>
+            </button>
+          </span>
+        </div>`;
+      }).join("");
+    }
+
+    function inferredServing(f) {
+      if (f.feeding_source === "remote" && f.feeding_size >= 1 && f.feeding_size <= 10) return f.feeding_size;
+      return null;
+    }
+
+    function inferredPortionWeight(f) {
+      if (!(f.portions_per_day > 0) || f.weight_per_day == null) return null;
+      if (f.weight_per_day % f.portions_per_day !== 0) return null;
+      const w = f.weight_per_day / f.portions_per_day;
+      return w >= 1 && w <= 20 ? w : null;
+    }
+
+    function fillFeeder(f) {
+      f = f || {};
+      feederKnown = {
+        mode: !!f.mode,
+        serving: f.serving_size != null,
+        weight: f.portion_weight != null,
+        lock: !!f.child_lock,
+        led: !!f.led_indicator,
+        schedule: Array.isArray(f.schedule),
+      };
+      feederTouch = {};
+      fillFeederMode();
+      feederMode.value = FEED_MODES.includes(f.mode) ? f.mode : "";
+      const serving = f.serving_size != null ? f.serving_size : inferredServing(f);
+      const weight = f.portion_weight != null ? f.portion_weight : inferredPortionWeight(f);
+      feederServing.value = serving != null ? String(serving) : "";
+      feederWeight.value = weight != null ? String(weight) : "";
+      feederLock.checked = f.child_lock === "LOCK";
+      feederLed.checked = f.led_indicator === "ON";
+      feederSlots = (f.schedule || []).map(s => ({days: s.days, hour: s.hour, minute: s.minute, size: s.size}));
+      renderFeederSlots();
+      feederStatusEl.textContent = "";
+    }
+
+    function feederBody() {
+      const body = {};
+      if ((feederTouch.mode || feederKnown.mode) && feederMode.value) body.mode = feederMode.value;
+      if ((feederTouch.serving || feederKnown.serving) && feederServing.value !== "") body.serving_size = Number(feederServing.value);
+      if ((feederTouch.weight || feederKnown.weight) && feederWeight.value !== "") body.portion_weight = Number(feederWeight.value);
+      if (feederTouch.lock || feederKnown.lock) body.child_lock = feederLock.checked ? "LOCK" : "UNLOCK";
+      if (feederTouch.led || feederKnown.led) body.led_indicator = feederLed.checked ? "ON" : "OFF";
+      if (feederTouch.schedule || feederKnown.schedule) body.schedule = readFeederSlots();
+      return body;
+    }
+
+    function syncPanels() {
+      const d = devices.find(x => x.ieee === overlay.dataset.ieee);
+      const mini = isMini(d);
+      const feeder = isFeederDevice(d) || editKind.value === "feeder";
+      editRelay.hidden = !mini;
+      editFeeder.hidden = !feeder;
+      editForm.classList.toggle("wide", mini || feeder);
+    }
+
     function openEdit(ieee) {
       const d = devices.find(x => x.ieee === ieee);
       if (!d) return;
@@ -902,10 +1233,10 @@
       editName.value = d.name || "";
       editKind.value = d.kind || "unknown";
       syncArchiveBtn();
+      syncPanels();
       const mini = isMini(d);
-      editRelay.hidden = !mini;
-      editForm.classList.toggle("wide", mini);
       relayStatus.textContent = "";
+      if (!editFeeder.hidden) fillFeeder(d.feeder);
       relayTouched = false;
       relayLoaded = false;
       relayReady = Promise.resolve();
@@ -942,6 +1273,28 @@
       return res;
     }
 
+    editKind.addEventListener("change", () => {
+      const wasHidden = editFeeder.hidden;
+      syncPanels();
+      if (wasHidden && !editFeeder.hidden) {
+        const d = devices.find(x => x.ieee === overlay.dataset.ieee);
+        fillFeeder(d && d.feeder);
+      }
+    });
+
+    async function saveFeeder(ieee) {
+      if (editFeeder.hidden) return;
+      const body = feederBody();
+      if (!Object.keys(body).length) return;
+      feederStatusEl.textContent = "";
+      const res = await api(`/api/devices/${ieee}/feeder`, {
+        method: "PATCH",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(body),
+      });
+      fillFeeder(await res.json());
+    }
+
     async function saveRelay(ieee) {
       if (editRelay.hidden) return;
       await relayReady;
@@ -964,6 +1317,7 @@
         body: JSON.stringify({name, kind}),
       });
       await saveRelay(ieee);
+      await saveFeeder(ieee);
       closeEdit();
       await load();
     }
@@ -989,6 +1343,7 @@
         if (act === "on") await api(`/api/devices/${ieee}/on`, {method:"POST"});
         if (act === "off") await api(`/api/devices/${ieee}/off`, {method:"POST"});
         if (act === "toggle") await api(`/api/devices/${ieee}/toggle`, {method:"POST"});
+        if (act === "feed") await api(`/api/devices/${ieee}/feed`, {method:"POST"});
         if (act === "interview") await api(`/api/devices/${ieee}/interview`, {method:"POST"});
         await load();
       } catch (err) {

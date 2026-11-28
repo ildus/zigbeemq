@@ -117,6 +117,7 @@ func (h *Hub) expandHAEndpoint(ctx context.Context) error {
 			uint16(zcl.ClusterMultistateInput),
 			uint16(zcl.ClusterOccupancySensing),
 			uint16(zcl.ClusterIASZone),
+			uint16(clusterLumi),
 		},
 		OutClusters: []uint16{
 			uint16(zcl.ClusterBasic),
@@ -241,7 +242,8 @@ func parseAFIncomingExt(data []byte) (*znp.IncomingMessage, error) {
 
 func (h *Hub) handleIncoming(msg *znp.IncomingMessage) {
 	if msg.ClusterID == uint16(zcl.ClusterOnOff) || msg.ClusterID == uint16(zcl.ClusterMultistateInput) ||
-		msg.ClusterID == uint16(zcl.ClusterOccupancySensing) || msg.ClusterID == uint16(zcl.ClusterIASZone) {
+		msg.ClusterID == uint16(zcl.ClusterOccupancySensing) || msg.ClusterID == uint16(zcl.ClusterIASZone) ||
+		msg.ClusterID == uint16(clusterLumi) {
 		h.log.Info("incoming", "nwk", fmt.Sprintf("0x%04X", msg.SrcAddr), "cluster", fmt.Sprintf("0x%04X", msg.ClusterID), "len", len(msg.Data))
 	}
 	d, err := h.deviceForNwk(msg.SrcAddr)
@@ -260,6 +262,13 @@ func (h *Hub) handleIncoming(msg *znp.IncomingMessage) {
 	}
 
 	if h.applySensorReport(d.IEEE, frame, msg.ClusterID) {
+		return
+	}
+
+	if IsFeeder(d) {
+		if msg.ClusterID == uint16(clusterLumi) {
+			h.applyFeederReport(d.IEEE, frame)
+		}
 		return
 	}
 

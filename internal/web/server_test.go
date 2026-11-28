@@ -58,7 +58,13 @@ func TestStaticIndex(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(strings.ToLower(w.Body.String()), "<!doctype html>") {
 		t.Fatalf("status=%d", w.Code)
 	}
-	if !strings.Contains(w.Body.String(), "filter-menu") || !strings.Contains(w.Body.String(), "edit-archive") {
-		t.Fatal("missing archive UI")
+	if !strings.Contains(w.Body.String(), "filter-menu") || !strings.Contains(w.Body.String(), "edit-archive") || !strings.Contains(w.Body.String(), "edit-feeder") {
+		t.Fatal("missing archive or feeder UI")
+	}
+}
+func TestFeederMissing(t *testing.T) {
+	w := req(t, testServer(t), "POST", "/api/devices/0011223344556677/feed", "")
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
 }

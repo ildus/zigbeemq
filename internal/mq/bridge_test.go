@@ -3,6 +3,8 @@ package mq
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/ildus/zigbeemq/internal/hub"
 )
 
 func TestSetName(t *testing.T) {
@@ -54,6 +56,22 @@ func TestDiscoveryIdentity(t *testing.T) {
 	}
 	if got := discoveryTopic("light", ieee, "light"); got != "homeassistant/light/zigbeemq_a4c138b3ff923781_light/config" {
 		t.Fatalf("topic %q", got)
+	}
+}
+
+func TestFeederState(t *testing.T) {
+	n := 2
+	slots := []hub.FeedSlot{{Days: "mon", Hour: 7, Minute: 0, Size: 1}}
+	body := feederState(&hub.Feeder{Mode: "manual", ServingSize: &n, Schedule: &slots})
+	if body["mode"] != "manual" || body["serving_size"] != 2 {
+		t.Fatalf("%v", body)
+	}
+	sched, ok := body["schedule"].([]hub.FeedSlot)
+	if !ok || len(sched) != 1 {
+		t.Fatalf("%#v", body["schedule"])
+	}
+	if len(feederState(nil)) != 0 {
+		t.Fatal("nil")
 	}
 }
 

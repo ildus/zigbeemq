@@ -50,6 +50,7 @@ type Device struct {
 	Clusters     []string   `json:"clusters,omitempty"`
 	Endpoints    []Endpoint `json:"endpoints,omitempty"`
 	Relay        *Relay     `json:"relay,omitempty"`
+	Feeder       *Feeder    `json:"feeder,omitempty"`
 	UserLabel    bool       `json:"user_label,omitempty"`
 	New          bool       `json:"new,omitempty"`
 	Archived     bool       `json:"archived,omitempty"`
@@ -107,6 +108,9 @@ type Hub struct {
 	recoverMu   sync.Mutex
 	relayBusy   map[string]struct{}
 	relayMu     sync.Mutex
+	feederBusy  map[string]struct{}
+	feederMu    sync.Mutex
+	feederSeq   uint8
 	afMu        sync.Mutex
 	afWait      *afSlot
 	zclSeq      uint8
@@ -134,6 +138,7 @@ func New(log *slog.Logger, dataDir string) *Hub {
 		motionReady: make(map[string]struct{}),
 		recovering:  make(map[string]struct{}),
 		relayBusy:   make(map[string]struct{}),
+		feederBusy:  make(map[string]struct{}),
 		subs:        make(map[subscriber]struct{}),
 	}
 }
@@ -199,6 +204,7 @@ func (h *Hub) Open(ctx context.Context, serialPort string) error {
 		return err
 	}
 	h.scheduleRelaySetup()
+	h.scheduleFeederSetup()
 	return nil
 }
 
@@ -385,8 +391,12 @@ func (h *Hub) Interview(ctx context.Context, ieee string) error {
 	}
 	h.saveCache()
 	h.broadcast(Event{Type: "device", Data: mustDevice(h, dev.IEEE)})
-	if IsSonoffMini(mustDevice(h, dev.IEEE)) {
+	snap := mustDevice(h, dev.IEEE)
+	if IsSonoffMini(snap) {
 		go h.setupRelay(dev.IEEE)
+	}
+	if IsFeeder(snap) {
+		go h.setupFeeder(dev.IEEE)
 	}
 	return nil
 }
@@ -957,6 +967,10 @@ func (h *Hub) loadCache() {
 		cp := d
 		if cp.Kind == KindPlug && IsSonoffMini(cp) {
 			cp.Kind = KindRelay
+			changed = true
+		}
+		if cp.Kind != KindFeeder && IsFeeder(cp) {
+			cp.Kind = KindFeeder
 			changed = true
 		}
 		h.devices[compactIEEE(ieee)] = &cp

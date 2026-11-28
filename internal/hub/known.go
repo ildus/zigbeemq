@@ -16,12 +16,13 @@ const (
 	KindSwitch  Kind = "switch"
 	KindSensor  Kind = "sensor"
 	KindMotion  Kind = "motion"
+	KindFeeder  Kind = "feeder"
 	KindUnknown Kind = "unknown"
 )
 
 func ValidKind(k Kind) bool {
 	switch k {
-	case KindLight, KindPlug, KindRelay, KindSwitch, KindSensor, KindMotion, KindUnknown:
+	case KindLight, KindPlug, KindRelay, KindSwitch, KindSensor, KindMotion, KindFeeder, KindUnknown:
 		return true
 	default:
 		return false
@@ -51,6 +52,9 @@ func hasCluster(ids []uint16, id zcl.ClusterID) bool {
 }
 
 func inferKind(manufacturer, model string, inClusters []uint16) Kind {
+	if model == "aqara.feeder.acn001" {
+		return KindFeeder
+	}
 	if model == "RB 267" || manufacturer == "innr" {
 		return KindLight
 	}

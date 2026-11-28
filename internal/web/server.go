@@ -3,6 +3,8 @@ package web
 import (
 	"embed"
 	"encoding/json"
+	"errors"
+	"io"
 	"io/fs"
 	"net/http"
 	"time"
@@ -32,6 +34,9 @@ func New(h *hub.Hub) *Server {
 	s.mux.HandleFunc("POST /api/devices/{ieee}/toggle", s.toggle)
 	s.mux.HandleFunc("GET /api/devices/{ieee}/relay", s.readRelay)
 	s.mux.HandleFunc("PATCH /api/devices/{ieee}/relay", s.patchRelay)
+	s.mux.HandleFunc("GET /api/devices/{ieee}/feeder", s.readFeeder)
+	s.mux.HandleFunc("PATCH /api/devices/{ieee}/feeder", s.patchFeeder)
+	s.mux.HandleFunc("POST /api/devices/{ieee}/feed", s.feed)
 	s.mux.HandleFunc("POST /api/devices/{ieee}/interview", s.interview)
 	s.mux.HandleFunc("PATCH /api/devices/{ieee}", s.update)
 	s.mux.HandleFunc("DELETE /api/devices/{ieee}", s.remove)
@@ -157,11 +162,60 @@ func (s *Server) patchRelay(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, relay)
 }
 
+func (s *Server) readFeeder(w http.ResponseWriter, r *http.Request) {
+	d, err := s.hub.Device(r.PathValue("ieee"))
+	if err != nil {
+		writeErr(w, deviceStatus(err), err)
+		return
+	}
+	if !hub.IsFeeder(d) {
+		writeErr(w, http.StatusBadRequest, errors.New("not a feeder"))
+		return
+	}
+	if d.Feeder == nil {
+		writeJSON(w, http.StatusOK, hub.Feeder{})
+		return
+	}
+	writeJSON(w, http.StatusOK, d.Feeder)
+}
+
+func (s *Server) patchFeeder(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	patch, ok, err := hub.ParseFeederPatch(body)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if !ok {
+		writeErr(w, http.StatusBadRequest, errors.New("bad feeder setting"))
+		return
+	}
+	feeder, err := s.hub.ApplyFeeder(r.Context(), r.PathValue("ieee"), patch)
+	if err != nil {
+		writeErr(w, deviceStatus(err), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, feeder)
+}
+
+func (s *Server) feed(w http.ResponseWriter, r *http.Request) {
+	feeder, err := s.hub.Feed(r.Context(), r.PathValue("ieee"))
+	if err != nil {
+		writeErr(w, deviceStatus(err), err)
+		return
+	}
+	writeJSON(w, http.StatusOK, feeder)
+}
+
 func deviceStatus(err error) int {
 	switch {
 	case hub.IsNotFound(err):
 		return http.StatusNotFound
-	case hub.IsNotRelay(err), hub.IsRelayInput(err):
+	case hub.IsNotRelay(err), hub.IsRelayInput(err), hub.IsNotFeeder(err), hub.IsFeederInput(err):
 		return http.StatusBadRequest
 	default:
 		return http.StatusBadGateway
