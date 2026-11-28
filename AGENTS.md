@@ -1,12 +1,12 @@
 # AGENTS.md
 
-Rules for agents in this repo. README — how to run.
+Rules for agents in this repo. README is the project description.
 
 ## Hardware
 
 - Sonoff CC2652 stick on ZNP (`goznp`). Port is usually `/dev/ttyUSB0`.
 - **Do not call FormNetwork, factory reset, or `NvStartupOption` clear.** The network already exists (channel 11). A reset wipes every device on it.
-- **Do not send on/off/brightness to lamps, plugs, or relays unless the user explicitly asks.** Test “unavailable” only on a device that is known to be powered off, never on live lights. Saving relay settings the user edited is fine; do not fire inching from Save.
+- **Do not send on/off/brightness to lamps, plugs, or relays, and do not feed, unless the user explicitly asks.** Test “unavailable” only on a device that is known to be powered off, never on live lights. Saving relay or feeder settings the user edited is fine; do not fire inching from Save, and do not dispense from Save.
 - The stick is exclusive. Before starting a new binary, stop the old `zigbeemq` and wait for serial release (`Serial port busy`).
 - Do not run two processes on the same `/dev/ttyUSB0`, and do not run zigbee2mqtt in parallel.
 
@@ -43,13 +43,27 @@ Rules for agents in this repo. README — how to run.
 - Cold boot is several seconds of firmware. No setting shortens it. `delayed_power_on_*` adds a wait before the load; `turbo_mode` applies only after the radio is up.
 - OTA is not implemented.
 
+## Feeder (Aqara C1)
+
+- Kind `feeder` is only for model `aqara.feeder.acn001`. Infer it before OnOff→plug. Cache rows of that model stored as `plug` migrate to `feeder` on load. OnOff exists on the device and is not a master switch.
+- Cluster `0xFCC0`, manufacturer `0x115F`, attribute `0xFFF1` (octet string). Blob: `[0x00, 0x02, seq, attr BE u32, len, value…]`. Seq increments twice per command, matching zigbee2mqtt. Reports update only the fields present in the blob.
+- Reads and writes use `relayExchangeWant` (AF `0x81` and `0x82`). goznp `WaitForIncomingMsg` only matches `0x81` and caps at 5s. Coordinator ep1 must list `0xFCC0` as an input cluster or reports are dropped.
+- Bind OnOff and `0xFCC0` while the feeder is awake. Do not poll it in the background.
+- Attrs: feed `0x04150055`, report `0x041502bc` (ASCII, source in the first two digits, size at index 3), portions/day `0x0d680055`, weight/day `0x0d690055`, error `0x0d0b0055`, schedule `0x080008c8`, LED `0x04170055` (ON disables the LED 21:00–09:00), child lock `0x04160055`, mode `0x04180055` (0 manual, 1 schedule), serving `0x0e5c0055` (1–10), portion weight `0x0e5f0055` (1–20 g).
+- The device does not report `serving_size` or `portion_weight`. The dialog may show an inferred value. Save writes a field only after the user edits it.
+- A schedule row is day, hour, minute, and portion count (1–10). The third number is not seconds and not grams. Day masks: 127 everyday, 31 workdays, 96 weekend, 1/2/4/8/16/32/64 mon–sun. Unknown schedule must not be wiped by Save.
+- MQTT state keeps the JSON schedule array. The HA schedule sensor state is a readable line (`everyday 08:00 ×1`). Clear a leftover plug `switch` discovery for this IEEE.
+
 ## UI
 
 - Primary UI and code language is English. Strings in `index.html` (`en` / `ru` / `de`), choice in `localStorage` (`zigbeemq.lang`).
+- Edit dialog: delete and archive are icon buttons (trash, box; restore when archived). Cancel and Save stay text, one row. Do not put the long translated labels back on delete or archive.
 - Device list filter: Active / Archived / All (`localStorage` `zigbeemq.filter`). Archive from the edit dialog; device stays on the network and in MQTT.
 - Switch card: `click: <type> · HH:MM:SS`, no click counter. Time with seconds from `last_seen_ms`.
 - Motion card: `motion detected · HH:MM:SS` when occupied.
-- Sensor card: show available temperature, humidity, and battery as equal compact tiles on one line. Values only: `°C` and `%`; no text labels. Keep interview cluster chips at the bottom.
+- Sensor card: temperature, humidity, and battery as equal compact tiles on one line, in the footer. Values only: `°C` and `%`; no text labels. Tile type is `0.92rem` so three values fit a 300px card.
+- Card footer: on/off/feed buttons and sensor tiles sit at the bottom. The divider is inset from the card edges, with a dark edge and a light edge under it. The brightness slider stays above that line.
+- Cluster chips are behind the (i) button, to the left of interview and edit, pinned to the bottom of the info area. A device with `new: true` shows them open. After a name is saved they stay closed until (i). The (i) button exists only when clusters were stored.
 - Do not overwrite a fresh click with a stale GET. API: `Cache-Control: no-store`.
 - Unavailability is text on the card, no red border. API code: `unavailable`.
 - Archived devices: skip background interview / recovery probes; still controllable if shown via All / Archived.
