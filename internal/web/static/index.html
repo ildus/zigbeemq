@@ -49,8 +49,7 @@
     h1 { font-size: 1.15rem; font-weight: 600; margin: 0; letter-spacing: 0.03em; }
     h1 span { color: var(--accent); }
     .meta { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
-    /* The card keeps 6.4rem on the right for the icon buttons. Readings sit below them. */
-    .measurements { display: flex; gap: 0.35rem; flex-wrap: nowrap; font-variant-numeric: tabular-nums; margin-right: -5.4rem; }
+    .measurements { display: flex; gap: 0.35rem; flex-wrap: nowrap; font-variant-numeric: tabular-nums; }
     .measurement {
       flex: 1 1 0;
       min-width: 0;
@@ -165,11 +164,38 @@
       background: var(--panel);
       border: 1px solid var(--line);
       border-radius: 10px;
-      padding: 0.9rem 6.4rem 1rem 1rem;
+      padding: 0.9rem 1rem 1rem;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .card-main {
       display: flex;
       flex-direction: column;
       gap: 0.55rem;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .kind, .card h2 { padding-right: 5.4rem; }
+    .card-level { margin-top: 0.7rem; }
+    .card-foot {
+      margin-top: 0.75rem;
+      padding-top: 0.75rem;
       position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+    .card-foot::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0.45rem;
+      right: 0.45rem;
+      height: 2px;
+      background:
+        linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.72) 12%, rgba(0, 0, 0, 0.72) 88%, transparent) 0 0 / 100% 1px no-repeat,
+        linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1) 12%, rgba(255, 255, 255, 0.1) 88%, transparent) 0 1px / 100% 1px no-repeat;
     }
     .card-actions {
       position: absolute;
@@ -252,7 +278,19 @@
     }
     .dialog h3 { margin: 0; font-size: 1.05rem; }
     .dialog label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; color: var(--muted); }
-    .dialog .actions { justify-content: space-between; margin-top: 0.3rem; }
+    .dialog .actions { justify-content: space-between; margin-top: 0.3rem; flex-wrap: nowrap; }
+    .dialog .actions .row { flex-wrap: nowrap; }
+    .dialog .actions button { white-space: nowrap; }
+    .dialog .actions .icon-btn {
+      width: 2.05rem;
+      height: 2.05rem;
+      border: 1px solid var(--line);
+      background: transparent;
+    }
+    .dialog .actions .icon-btn svg { width: 15px; height: 15px; }
+    .dialog .actions .icon-btn.danger,
+    .dialog .actions .icon-btn.danger:hover { color: var(--bad); }
+    .dialog .actions .icon-btn.danger:hover { border-color: var(--bad); background: rgba(196, 92, 74, 0.12); }
     .dialog.wide { width: min(640px, 100%); }
     .schedule { display: flex; flex-direction: column; align-items: stretch; gap: 0.45rem; }
     .schedule-head { display: flex; align-items: center; justify-content: flex-start; gap: 0.4rem; }
@@ -374,8 +412,12 @@
       </div>
       <div class="row actions">
         <span class="row">
-          <button type="button" class="danger" id="edit-delete" data-i18n="remove">Remove</button>
-          <button type="button" id="edit-archive" data-i18n="archive">Archive</button>
+          <button type="button" class="icon-btn danger" id="edit-delete" data-i18n-aria="remove" aria-label="Remove" title="Remove">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M7 7l1 12a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-12"/><path d="M10 11v6M14 11v6"/>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="edit-archive" aria-label="Archive" title="Archive"></button>
         </span>
         <span class="row">
           <button type="button" id="edit-cancel" data-i18n="cancel">Cancel</button>
@@ -900,11 +942,17 @@
       render();
     }
 
+    const ARCHIVE_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M5 6v13a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6"/><path d="M9 6V4h6v2"/><path d="M10 12h4"/></svg>`;
+    const RESTORE_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h18"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/><path d="M12 17V11"/><path d="M9 13l3-3 3 3"/></svg>`;
+
     function syncArchiveBtn() {
       const d = devices.find(x => x.ieee === overlay.dataset.ieee);
       const archived = !!(d && d.archived);
-      editArchive.textContent = archived ? t("unarchive") : t("archive");
+      const label = archived ? t("unarchive") : t("archive");
       editArchive.dataset.archived = archived ? "1" : "0";
+      editArchive.setAttribute("aria-label", label);
+      editArchive.title = label;
+      editArchive.innerHTML = archived ? RESTORE_ICON : ARCHIVE_ICON;
     }
 
     function render() {
@@ -924,6 +972,16 @@
         if (mark) seenAt[d.ieee] = mark;
         const offline = !d.reachable && d.kind !== "switch" && d.kind !== "motion";
         const rawErr = d.error && !isUnavailableErr(d.error) ? d.error : "";
+        const foot = [
+          sensorMeasurements(d),
+          feeder ? `<div class="row"><button class="primary" data-act="feed" data-ieee="${d.ieee}">${t("feedBtn")}</button></div>` : "",
+          showPower ? `<div class="row">
+            <button data-act="on" data-ieee="${d.ieee}">${t("onBtn")}</button>
+            <button data-act="off" data-ieee="${d.ieee}">${t("offBtn")}</button>
+            ${mini ? `<button data-act="toggle" data-ieee="${d.ieee}">${t("toggleBtn")}</button>` : ""}
+          </div>` : "",
+        ].filter(Boolean).join("");
+        const level = showLevel ? `<input class="card-level" type="range" min="0" max="100" value="${d.brightness ?? 0}" data-act="bri" data-ieee="${d.ieee}">` : "";
         return `<article class="card${d.new ? " new" : ""}${d.archived ? " archived" : ""}${pulse ? " pulse" : ""}">
           <div class="card-actions">
             ${chips ? `<button class="icon-btn${showInfo ? " on" : ""}" data-act="info" data-ieee="${d.ieee}" title="${escapeHtml(t("infoHint"))}" aria-label="${escapeHtml(t("infoAria"))}" aria-pressed="${showInfo ? "true" : "false"}">
@@ -942,30 +1000,26 @@
               </svg>
             </button>
           </div>
-          <div class="kind">
-            <span>${t("kind." + (d.kind || "unknown"))}</span>
-            ${d.new ? `<span class="badge">${t("badge.new")}</span>` : ""}
-            ${d.archived ? `<span class="badge muted">${t("badge.archived")}</span>` : ""}
+          <div class="card-main">
+            <div class="kind">
+              <span>${t("kind." + (d.kind || "unknown"))}</span>
+              ${d.new ? `<span class="badge">${t("badge.new")}</span>` : ""}
+              ${d.archived ? `<span class="badge muted">${t("badge.archived")}</span>` : ""}
+            </div>
+            <h2>${escapeHtml(d.name || d.ieee)}</h2>
+            <div class="ieee">${d.ieee} · nwk 0x${Number(d.nwk_addr).toString(16).padStart(4,"0")} · ${escapeHtml(d.manufacturer || "—")} ${escapeHtml(d.model || "")}</div>
+            <div class="row">
+              <span class="dot ${d.reachable ? (on || d.occupancy ? "on" : "") : "bad"}"></span>
+              <span class="meta">${statusText(d)}</span>
+            </div>
+            ${feederSchedule(d)}
+            ${mini && d.relay && d.relay.power_on_behavior ? `<div class="meta">${escapeHtml(t("powerOnBehavior"))}: ${escapeHtml(t("pob." + d.relay.power_on_behavior))}</div>` : ""}
+            ${offline ? `<div class="unavail"><strong>${t("unavailable")}</strong> · ${t("noLink")}</div>` : ""}
+            ${showInfo && chips ? `<div class="chips">${chips}</div>` : ""}
+            ${rawErr ? `<div class="err">${escapeHtml(rawErr)}</div>` : ""}
           </div>
-          <h2>${escapeHtml(d.name || d.ieee)}</h2>
-          <div class="ieee">${d.ieee} · nwk 0x${Number(d.nwk_addr).toString(16).padStart(4,"0")} · ${escapeHtml(d.manufacturer || "—")} ${escapeHtml(d.model || "")}</div>
-          <div class="row">
-            <span class="dot ${d.reachable ? (on || d.occupancy ? "on" : "") : "bad"}"></span>
-            <span class="meta">${statusText(d)}</span>
-          </div>
-          ${sensorMeasurements(d)}
-          ${feederSchedule(d)}
-          ${feeder ? `<div class="row"><button class="primary" data-act="feed" data-ieee="${d.ieee}">${t("feedBtn")}</button></div>` : ""}
-          ${mini && d.relay && d.relay.power_on_behavior ? `<div class="meta">${escapeHtml(t("powerOnBehavior"))}: ${escapeHtml(t("pob." + d.relay.power_on_behavior))}</div>` : ""}
-          ${showPower ? `<div class="row">
-            <button data-act="on" data-ieee="${d.ieee}">${t("onBtn")}</button>
-            <button data-act="off" data-ieee="${d.ieee}">${t("offBtn")}</button>
-            ${mini ? `<button data-act="toggle" data-ieee="${d.ieee}">${t("toggleBtn")}</button>` : ""}
-          </div>` : ""}
-          ${showLevel ? `<input type="range" min="0" max="100" value="${d.brightness ?? 0}" data-act="bri" data-ieee="${d.ieee}">` : ""}
-          ${offline ? `<div class="unavail"><strong>${t("unavailable")}</strong> · ${t("noLink")}</div>` : ""}
-          ${showInfo && chips ? `<div class="chips">${chips}</div>` : ""}
-          ${rawErr ? `<div class="err">${escapeHtml(rawErr)}</div>` : ""}
+          ${level}
+          ${foot ? `<div class="card-foot">${foot}</div>` : ""}
         </article>`;
       }).join("");
       if (netInfo) showNet();
