@@ -164,7 +164,7 @@
       background: var(--panel);
       border: 1px solid var(--line);
       border-radius: 10px;
-      padding: 0.9rem 4.4rem 1rem 1rem;
+      padding: 0.9rem 6.4rem 1rem 1rem;
       display: flex;
       flex-direction: column;
       gap: 0.55rem;
@@ -188,7 +188,7 @@
       color: var(--muted);
       border-radius: 6px;
     }
-    .icon-btn:hover { color: var(--accent); background: rgba(212, 162, 76, 0.12); }
+    .icon-btn:hover, .icon-btn.on { color: var(--accent); background: rgba(212, 162, 76, 0.12); }
     .icon-btn svg { width: 15px; height: 15px; }
     .card.pulse { animation: cardpulse 0.45s ease; }
     .card.archived { opacity: 0.72; }
@@ -223,7 +223,7 @@
     .dot.on { background: var(--ok); }
     .dot.bad { background: var(--bad); }
     input[type=range] { width: 100%; accent-color: var(--accent); }
-    .chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: auto; }
     .chip { font-size: 0.68rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0.1rem 0.45rem; }
     .join { color: var(--accent); }
     .err { color: var(--bad); font-size: 0.8rem; }
@@ -418,6 +418,8 @@
         "badge.new": "new",
         interviewHint: "Interview the device: model and clusters. Wake a sleeping sensor with a button.",
         interviewAria: "Interview device",
+        infoHint: "Show clusters",
+        infoAria: "Clusters",
         edit: "Edit",
         onBtn: "On",
         offBtn: "Off",
@@ -528,6 +530,8 @@
         "badge.new": "новое",
         interviewHint: "Опросить устройство: модель и кластеры. Спящий датчик нужно разбудить кнопкой.",
         interviewAria: "Опросить устройство",
+        infoHint: "Показать кластеры",
+        infoAria: "Кластеры",
         edit: "Изменить",
         onBtn: "Вкл",
         offBtn: "Выкл",
@@ -638,6 +642,8 @@
         "badge.new": "neu",
         interviewHint: "Gerät abfragen: Modell und Cluster. Schlafenden Sensor per Taster wecken.",
         interviewAria: "Gerät abfragen",
+        infoHint: "Cluster anzeigen",
+        infoAria: "Cluster",
         edit: "Bearbeiten",
         onBtn: "Ein",
         offBtn: "Aus",
@@ -737,6 +743,7 @@
     let permitUntil = 0;
     let netInfo = null;
     const seenAt = {};
+    const chipsOpen = {};
     let lang = LANGS.includes(localStorage.getItem(STORAGE_KEY)) ? localStorage.getItem(STORAGE_KEY) : "en";
     let filter = FILTERS.includes(localStorage.getItem(FILTER_KEY)) ? localStorage.getItem(FILTER_KEY) : "active";
 
@@ -910,6 +917,7 @@
         const showLevel = d.has_level || d.kind === "light";
         const mini = isMini(d);
         const chips = (d.clusters || []).map(c => `<span class="chip">${escapeHtml(c)}</span>`).join("");
+        const showInfo = Object.prototype.hasOwnProperty.call(chipsOpen, d.ieee) ? chipsOpen[d.ieee] : !!d.new;
         const mark = String(d.last_seen_ms || d.last_seen || d.click_seq || "");
         const pulse = !!(mark && seenAt[d.ieee] && seenAt[d.ieee] !== mark);
         if (mark) seenAt[d.ieee] = mark;
@@ -917,6 +925,11 @@
         const rawErr = d.error && !isUnavailableErr(d.error) ? d.error : "";
         return `<article class="card${d.new ? " new" : ""}${d.archived ? " archived" : ""}${pulse ? " pulse" : ""}">
           <div class="card-actions">
+            ${chips ? `<button class="icon-btn${showInfo ? " on" : ""}" data-act="info" data-ieee="${d.ieee}" title="${escapeHtml(t("infoHint"))}" aria-label="${escapeHtml(t("infoAria"))}" aria-pressed="${showInfo ? "true" : "false"}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>
+              </svg>
+            </button>` : ""}
             <button class="icon-btn" data-act="interview" data-ieee="${d.ieee}" title="${escapeHtml(t("interviewHint"))}" aria-label="${escapeHtml(t("interviewAria"))}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
@@ -950,7 +963,7 @@
           </div>` : ""}
           ${showLevel ? `<input type="range" min="0" max="100" value="${d.brightness ?? 0}" data-act="bri" data-ieee="${d.ieee}">` : ""}
           ${offline ? `<div class="unavail"><strong>${t("unavailable")}</strong> · ${t("noLink")}</div>` : ""}
-          ${chips ? `<div class="chips">${chips}</div>` : ""}
+          ${showInfo && chips ? `<div class="chips">${chips}</div>` : ""}
           ${rawErr ? `<div class="err">${escapeHtml(rawErr)}</div>` : ""}
         </article>`;
       }).join("");
@@ -1338,6 +1351,13 @@
       const ieee = btn.dataset.ieee;
       const act = btn.dataset.act;
       if (act === "edit") { openEdit(ieee); return; }
+      if (act === "info") {
+        const d = devices.find(x => x.ieee === ieee);
+        const open = d && (Object.prototype.hasOwnProperty.call(chipsOpen, d.ieee) ? chipsOpen[d.ieee] : !!d.new);
+        chipsOpen[ieee] = !open;
+        render();
+        return;
+      }
       btn.disabled = true;
       try {
         if (act === "on") await api(`/api/devices/${ieee}/on`, {method:"POST"});

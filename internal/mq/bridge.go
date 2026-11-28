@@ -283,6 +283,16 @@ func discoveryTopic(component, ieee, object string) string {
 	return "homeassistant/" + component + "/zigbeemq_" + strings.TrimPrefix(strings.ToLower(ieee), "0x") + "_" + object + "/config"
 }
 
+// feederScheduleTemplate renders schedule rows for the HA sensor state.
+// The MQTT payload stays the JSON array zigbee2mqtt uses.
+const feederScheduleTemplate = "" +
+	"{%- if value_json.schedule is defined -%}" +
+	"{%- for s in value_json.schedule -%}" +
+	"{{ s.days }} {{ '%02d'|format(s.hour) }}:{{ '%02d'|format(s.minute) }} ×{{ s.size }}" +
+	"{%- if not loop.last %}, {% endif -%}" +
+	"{%- else -%}none{%- endfor -%}" +
+	"{%- endif -%}"
+
 func (b *Bridge) publishDiscovery(d hub.Device) {
 	if d.Archived {
 		return
@@ -365,7 +375,7 @@ func (b *Bridge) publishDiscovery(d hub.Device) {
 		publish("sensor", "schedule", map[string]any{
 			"name":           "Schedule",
 			"state_topic":    stateTopic,
-			"value_template": "{{ value_json.schedule | tojson if value_json.schedule is defined else '[]' }}",
+			"value_template": feederScheduleTemplate,
 		})
 		publish("select", "mode", map[string]any{
 			"name":             "Mode",
